@@ -7,8 +7,7 @@
 -- Usage: "w" to set start frame, "W" to set end frame, "Ctrl+w" to create.
 
 --  Note:
---     Requires FFmpeg in PATH environment variable or edit ffmpeg_path in the script options,
---     for example, by replacing "ffmpeg" with "C:\Programs\ffmpeg\bin\ffmpeg.exe"
+--     Requires FFmpeg in PATH or a custom ffmpeg_path in script-opts/webp.conf.
 --  Note:
 --     A small circle at the top-right corner is a sign that creat is happenning now.
 
@@ -18,7 +17,7 @@ local utils = require "mp.utils"
 
 local options = {
     ffmpeg_path = "ffmpeg",
-    dir = "C:/users/sakanai/pictures/screenshots/mpv",
+    dir = "~/Pictures/screenshots/mpv",
     rez = 600,
     fps = 15,
     lossless = 0,
@@ -28,6 +27,21 @@ local options = {
 }
 
 read_options(options, "webp")
+
+-- Portable mpv builds commonly keep ffmpeg beside mpv.exe, one directory above
+-- portable_config. Prefer that copy when no explicit ffmpeg_path was provided.
+if options.ffmpeg_path == "ffmpeg" then
+    local portable_candidates = {
+        mp.command_native({ "expand-path", "~~/../ffmpeg.exe" }),
+        mp.command_native({ "expand-path", "~~/../ffmpeg" }),
+    }
+    for _, candidate in ipairs(portable_candidates) do
+        if utils.file_info(candidate) then
+            options.ffmpeg_path = candidate
+            break
+        end
+    end
+end
 
 
 local fps
@@ -49,7 +63,12 @@ filters = string.format("fps=%s,zscale='trunc(ih*dar/2)*2:trunc(ih/2)*2':f=splin
 local output_directory = mp.command_native({ "expand-path", options.dir })
 --create output_directory if it doesn't exist
 if utils.readdir(output_directory) == nil then
-    local args = { 'powershell', '-NoProfile', '-Command', 'mkdir', output_directory }
+    local args
+    if package.config:sub(1, 1) == '\\' then
+        args = { 'powershell', '-NoProfile', '-Command', 'mkdir', output_directory }
+    else
+        args = { 'mkdir', '-p', output_directory }
+    end
     local res = mp.command_native({ name = "subprocess", capture_stdout = true, playback_only = false, args = args })
     if res.status ~= 0 then
         msg.error("Failed to create webp_dir save directory " .. output_directory ..
@@ -164,23 +183,41 @@ function make_webp_internal(burn_subtitles)
         return
     end
 
-    local copyts = ""
-
+    local args = {
+        options.ffmpeg_path,
+        '-y',
+        '-hide_banner',
+        '-loglevel', 'error',
+        '-ss', tostring(position),
+    }
     if burn_subtitles then
-        copyts = "-copyts"
+        table.insert(args, '-copyts')
     end
-
-    cmd = string.format(
-        "%s -y -hide_banner -loglevel error -ss %s %s -t %s -i '%s' -lavfi %s -lossless %s -q:v %s -compression_level %s -loop %s '%s'",
-        options.ffmpeg_path, position, copyts, duration, pathname, trim_filters, options.lossless, options.quality,
-        options.compression_level, options.loop, webpname)
-    args = { 'powershell', '-NoProfile', '-Command', cmd }
+    local ffmpeg_args = {
+        '-t', tostring(duration),
+        '-i', pathname,
+        '-lavfi', trim_filters,
+        '-lossless', tostring(options.lossless),
+        '-q:v', tostring(options.quality),
+        '-compression_level', tostring(options.compression_level),
+        '-loop', tostring(options.loop),
+        webpname,
+    }
+    for _, arg in ipairs(ffmpeg_args) do
+        table.insert(args, arg)
+    end
     local screenx, screeny, aspect = mp.get_osd_size()
     mp.set_osd_ass(screenx, screeny, "{\\an9}● ")
-    local res = mp.command_native({ name = "subprocess", capture_stdout = true, playback_only = false, args = args })
+    local res = mp.command_native({
+        name = "subprocess",
+        capture_stdout = true,
+        capture_stderr = true,
+        playback_only = false,
+        args = args,
+    })
     mp.set_osd_ass(screenx, screeny, "")
     if res.status ~= 0 then
-        msg.info("Failed to creat webP.")
+        msg.error("Failed to create WebP: " .. (res.stderr or res.error or "unknown error"))
         mp.osd_message("Error creating webP, check console for more info.")
         return
     end
