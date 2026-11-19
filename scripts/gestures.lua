@@ -10,7 +10,7 @@ local OPTS = {
     sample_rate_ms = 48,
     input_delay = mp.get_property_native("input-doubleclick-time"),
     -- seeking / volume controller
-    seek_volume_button = "MOUSE_BTN0",
+    seek_volume_button = "MBTN_LEFT",
     -- seeking
     pixels_per_second = 10,
     inertia_tick_ms = 16, -- lower values achieve smoother inertia at the cost of performance
@@ -31,7 +31,11 @@ math.randomseed(mp.get_time()); math.random(); math.random(); math.random()
 local function noop()
 end
 
-local function if_enabled(enable) return function(wrappee) if enable then
+local function is_enabled(value)
+    return value == true or value == 1
+end
+
+local function if_enabled(enable) return function(wrappee) if is_enabled(enable) then
     local wrap = wrappee();
     return { start = function() wrap.start() end, stop = function() wrap.stop() end }
 else
@@ -45,7 +49,7 @@ local function drag_handler(onDrag, onStart, onEnd, options)
     if options.deadzone == nil then options.deadzone = false end
     if options.deadzone_reset == nil then options.deadzone_reset = "auto" end
     if options.tick_ms == nil then options.tick_ms = 48 end
-    if options.button == nil then options.button = "MOUSE_BTN0" end
+    if options.button == nil then options.button = "MBTN_LEFT" end
     if options.input_delay == nil then options.input_delay = mp.get_property_native("input-doubleclick-time") end
 
     local mouse = "up"
@@ -177,7 +181,7 @@ local function seek_n_volume()
     local function set_pos()
         local setpos = init_pos + x/OPTS.pixels_per_second
         if setpos < 0 then setpos = 0 end
-        mp.command("seek " .. setpos .. " absolute exact")
+        mp.commandv("seek", setpos, "absolute+exact")
     end
 
     local function digestX(newx)
@@ -286,8 +290,8 @@ end
 local ctl1 = seek_n_volume();
 local ctl2 = if_enabled(OPTS.speed_enabled)(speed);
 
-local state = OPTS.autostart;
-if state then
+local state = is_enabled(OPTS.autostart) and 1 or 0
+if state == 1 then
     ctl1.start()
     ctl2.start()
 end

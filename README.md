@@ -66,7 +66,7 @@ These are the bindings added or changed by this configuration. mpv's other defau
 | `Ctrl+6` | Mode C+A — denoise, restore, and upscale |
 | `Ctrl+0` | Disable all Anime4K shaders |
 
-Mode A is enabled by default in `mpv.conf`.
+Mode A is enabled by default in `mpv.conf`. Shader paths use individual `glsl-shaders-append` entries so the same configuration works on Linux, macOS, and Windows.
 
 ### Animated WebP clips
 
@@ -87,13 +87,13 @@ Clips are saved to `~/Pictures/screenshots/mpv`. A small circle in the upper-rig
 | Drag up/down with the left mouse button | Adjust volume |
 | Drag left/right with the middle mouse button | Adjust playback speed |
 
-The gesture script can be tuned or disabled through `script-opts/gestures.conf`.
+Gestures are disabled by default so they do not override the left-click pause binding or uosc controls. Enable them with `autostart=1` in `script-opts/gestures.conf`, or bind a key to `script-binding gestures/toggle`. Set `speed_enabled=0` to disable speed gestures.
 
 ## Requirements
 
-- A current mpv build.
+- mpv 0.42 or newer is recommended. This configuration is tested with mpv 0.42.0.
 - [FFmpeg](https://ffmpeg.org/) to create animated WebP clips. It can be available as `ffmpeg` in your system `PATH`, placed beside `mpv.exe` in a portable installation, or configured explicitly.
-- A graphics setup supported by mpv's GPU video output for Anime4K shaders.
+- A graphics setup supported by mpv's `gpu-next` video output for Anime4K shaders.
 
 The uosc, thumbfast, fuzzydir, gesture, keyboard-layout, and Anime4K files used by this setup are already included in the repository.
 

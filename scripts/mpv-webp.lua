@@ -11,9 +11,10 @@
 --  Note:
 --     A small circle at the top-right corner is a sign that creat is happenning now.
 
-require 'mp.options'
+local mp_options = require 'mp.options'
 local msg = require 'mp.msg'
 local utils = require "mp.utils"
+local progress_overlay = mp.create_osd_overlay("ass-events")
 
 local options = {
     ffmpeg_path = "ffmpeg",
@@ -26,7 +27,7 @@ local options = {
     loop = 0,
 }
 
-read_options(options, "webp")
+mp_options.read_options(options, "webp")
 
 -- Portable mpv builds commonly keep ffmpeg beside mpv.exe, one directory above
 -- portable_config. Prefer that copy when no explicit ffmpeg_path was provided.
@@ -56,7 +57,7 @@ end
 
 -- Set this to the filters to pass into ffmpeg's -vf option.
 -- filters="fps=24,scale=320:-1:flags=spline"
-filters = string.format("fps=%s,zscale='trunc(ih*dar/2)*2:trunc(ih/2)*2':f=spline36,setsar=1/1,zscale=%s:-1:f=spline36",
+local filters = string.format("fps=%s,scale='trunc(ih*dar/2)*2:trunc(ih/2)*2':flags=spline,setsar=1/1,scale=%s:-1:flags=spline",
     fps, options.rez)
 
 -- Setup output directory
@@ -170,7 +171,8 @@ function make_webp_internal(burn_subtitles)
     local filename = mp.get_property("filename/no-ext")
     local file_path = output_directory .. "/" .. filename
 
-    -- increment filename
+    -- increment filename independently for each export
+    local webpname
     for i = 0, 999 do
         local fn = string.format('%s_%03d.webp', file_path, i)
         if not file_exists(fn) then
@@ -206,8 +208,11 @@ function make_webp_internal(burn_subtitles)
     for _, arg in ipairs(ffmpeg_args) do
         table.insert(args, arg)
     end
-    local screenx, screeny, aspect = mp.get_osd_size()
-    mp.set_osd_ass(screenx, screeny, "{\\an9}● ")
+    local screenx, screeny = mp.get_osd_size()
+    progress_overlay.res_x = screenx
+    progress_overlay.res_y = screeny
+    progress_overlay.data = "{\\an9}● "
+    progress_overlay:update()
     local res = mp.command_native({
         name = "subprocess",
         capture_stdout = true,
@@ -215,7 +220,7 @@ function make_webp_internal(burn_subtitles)
         playback_only = false,
         args = args,
     })
-    mp.set_osd_ass(screenx, screeny, "")
+    progress_overlay:remove()
     if res.status ~= 0 then
         msg.error("Failed to create WebP: " .. (res.stderr or res.error or "unknown error"))
         mp.osd_message("Error creating webP, check console for more info.")
