@@ -60,22 +60,36 @@ end
 local filters = string.format("fps=%s,scale='trunc(ih*dar/2)*2:trunc(ih/2)*2':flags=spline,setsar=1/1,scale=%s:-1:flags=spline",
     fps, options.rez)
 
--- Setup output directory
-local output_directory = mp.command_native({ "expand-path", options.dir })
---create output_directory if it doesn't exist
-if utils.readdir(output_directory) == nil then
+local output_root = mp.command_native({ "expand-path", options.dir })
+local is_windows = package.config:sub(1, 1) == '\\'
+
+local function ensure_directory(directory)
+    local info = utils.file_info(directory)
+    if info and info.is_dir then
+        return true
+    end
+
     local args
-    if package.config:sub(1, 1) == '\\' then
-        args = { 'powershell', '-NoProfile', '-Command', 'mkdir', output_directory }
+    if is_windows then
+        local literal = "'" .. directory:gsub("'", "''") .. "'"
+        args = { 'powershell', '-NoProfile', '-Command',
+            '[void][System.IO.Directory]::CreateDirectory(' .. literal .. ')' }
     else
-        args = { 'mkdir', '-p', output_directory }
+        args = { 'mkdir', '-p', directory }
     end
-    local res = mp.command_native({ name = "subprocess", capture_stdout = true, playback_only = false, args = args })
-    if res.status ~= 0 then
-        msg.error("Failed to create webp_dir save directory " .. output_directory ..
-            ". Error: " .. (res.error or "unknown"))
-        return
+    local res = mp.command_native({
+        name = "subprocess",
+        capture_stderr = true,
+        playback_only = false,
+        args = args,
+    })
+    if res.status == 0 then
+        return true
     end
+    msg.error("Failed to create WebP directory " .. directory .. ": " ..
+        (res.stderr or res.error or "unknown error"))
+    mp.osd_message("Error creating WebP directory; check console for details.")
+    return false
 end
 
 start_time = -1
@@ -167,9 +181,19 @@ function make_webp_internal(burn_subtitles)
         end
     end
 
-    -- make the webp
-    local filename = mp.get_property("filename/no-ext")
-    local file_path = output_directory .. "/" .. filename
+    -- Use the video basename as the subdirectory, like %F in screenshot-template.
+    local filename = mp.get_property("filename/no-ext", "video"):gsub("[/\\%c]", "_")
+    if is_windows then
+        filename = filename:gsub('[<>:"|?*]', "_"):gsub("[. ]+$", "")
+    end
+    if filename == "" or filename == "." or filename == ".." then
+        filename = "video"
+    end
+    local output_directory = utils.join_path(output_root, filename)
+    if not ensure_directory(output_directory) then
+        return
+    end
+    local file_path = utils.join_path(output_directory, filename)
 
     -- increment filename independently for each export
     local webpname
